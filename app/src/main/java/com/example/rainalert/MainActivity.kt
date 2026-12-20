@@ -17,6 +17,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import androidx.work.*
 import org.json.JSONObject
 import java.net.URL
@@ -39,7 +40,7 @@ class MainActivity : AppCompatActivity() {
                 saveLocation()
                 WorkManager.getInstance(this@MainActivity).enqueue(OneTimeWorkRequestBuilder<RainWorker>().build())
                 status.text = "Checking… you'll get a notification if rain is coming."
-                loadForecast()
+                refreshForecast()
             }
         }
         val box = LinearLayout(this).apply {
@@ -47,7 +48,7 @@ class MainActivity : AppCompatActivity() {
             addView(status); addView(start); addView(test); addView(forecast)
         }
         setContentView(ScrollView(this).apply { addView(box) })
-        if (hasLocationPermission() && saveLocation()) loadForecast()
+        refreshForecast()
     }
 
     private fun hasLocationPermission() =
@@ -68,12 +69,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun schedule() {
-        if (!saveLocation()) { status.text = "Couldn't get your location. Turn on location and try again."; return }
         val req = PeriodicWorkRequestBuilder<RainWorker>(30, TimeUnit.MINUTES)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build()
         WorkManager.getInstance(this).enqueueUniquePeriodicWork("rain", ExistingPeriodicWorkPolicy.UPDATE, req)
         status.text = "✅ Rain alerts are on. Checking every 30 minutes.\nOpen the app now and then to refresh your location."
-        loadForecast()
+        refreshForecast()
     }
 
     @SuppressLint("MissingPermission")
@@ -86,6 +86,28 @@ class MainActivity : AppCompatActivity() {
         return true
     }
 
+    private fun refreshForecast() {
+        if (!hasLocationPermission()) { forecast.text = "Tap Start rain alerts and allow Location to see the forecast."; return }
+        if (saveLocation()) { loadForecast(); return }
+        val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        val provider = when {
+            lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+            lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+            else -> null
+        }
+        if (provider == null) { forecast.text = "Turn on Location in your phone settings, then reopen the app."; return }
+        forecast.text = "Getting your location…"
+        @SuppressLint("MissingPermission")
+        fun ask() = LocationManagerCompat.getCurrentLocation(lm, provider, null, ContextCompat.getMainExecutor(this)) { loc ->
+            if (loc != null) {
+                getSharedPreferences("rain", MODE_PRIVATE).edit()
+                    .putFloat("lat", loc.latitude.toFloat()).putFloat("lon", loc.longitude.toFloat()).apply()
+                loadForecast()
+            } else forecast.text = "Couldn't get your location. Go outside or near a window, then reopen the app."
+        }
+        ask()
+    }
+
     private fun icon(code: Int) = when (code) {
         0 -> "☀️"; 1, 2 -> "🌤️"; 3 -> "☁️"; 45, 48 -> "🌫️"
         in 51..57 -> "🌦️"; in 61..67, in 80..82 -> "🌧️"
@@ -94,7 +116,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadForecast() {
         val p = getSharedPreferences("rain", MODE_PRIVATE)
-        if (!p.contains("lat")) return
+        if (!p.contains("lat")) { forecast.text = "Location not found yet."; return }
         val lat = p.getFloat("lat", 0f); val lon = p.getFloat("lon", 0f)
         forecast.text = "Loading 14-day forecast…"
         Thread {
