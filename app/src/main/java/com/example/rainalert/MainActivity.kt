@@ -98,7 +98,7 @@ class MainActivity : AppCompatActivity() {
         if (provider == null) { forecast.text = "Turn on Location in your phone settings, then reopen the app."; return }
         forecast.text = "Getting your location…"
         @SuppressLint("MissingPermission")
-        fun ask() = LocationManagerCompat.getCurrentLocation(lm, provider, null, ContextCompat.getMainExecutor(this)) { loc ->
+        fun ask() = LocationManagerCompat.getCurrentLocation(lm, provider, null as android.os.CancellationSignal?, ContextCompat.getMainExecutor(this)) { loc: Location? ->
             if (loc != null) {
                 getSharedPreferences("rain", MODE_PRIVATE).edit()
                     .putFloat("lat", loc.latitude.toFloat()).putFloat("lon", loc.longitude.toFloat()).apply()
