@@ -14,8 +14,7 @@ import java.net.URL
 class RainWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val prefs = applicationContext.getSharedPreferences("rain", Context.MODE_PRIVATE)
-        if (!prefs.contains("lat")) return Result.success()
-        val lat = prefs.getFloat("lat", 0f); val lon = prefs.getFloat("lon", 0f)
+        val lat = Place.LAT; val lon = Place.LON
         return try {
             val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
                 "&hourly=precipitation_probability,precipitation&forecast_hours=3&timezone=auto"
